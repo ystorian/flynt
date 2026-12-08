@@ -63,14 +63,29 @@ check profile='dev': check_env
 
 # Check dependencies and licenses
 [group('Rust')]
+[script]
 check_deny: check_command_deny
 	echo {{ title(['Check dependencies and licenses with', BOLD + 'cargo-deny']) }}
 
 	# Delete the cache if corrupted.
-	cache="${TMPDIR:-${TEMP:-/tmp}}/cargo-deny/std-replacement-data"; \
-	if [ -d "$cache" ] && { [ ! -f "$cache/.git/HEAD" ] || [ ! -f "$cache/all.bin" ]; }; then \
-		just delete_dir "$cache"; \
+	cache="${TMPDIR:-${TEMP:-/tmp}}/cargo-deny/std-replacement-data";
+	if [ -d "$cache" ] && { [ ! -f "$cache/.git/HEAD" ] || [ ! -f "$cache/all.bin" ]; }; then
+		just delete_dir "$cache";
 	fi
+
+	# Show the ignored advisories (requires tomli).
+	if command -v tomli >/dev/null 2>&1 && [ -f "deny.toml" ]; then
+		ignored=$(tomli query --filepath deny.toml advisories.ignore 2>/dev/null |
+			sed -n 's/.*id *= *"\([^"]*\)"\(.*reason *= *"\([^"]*\)"\)\{0,1\}.*/\1 \3/p');
+		if [ -n "$ignored" ]; then
+			echo {{ warning('Ignored advisories') }};
+			printf '%s\n' "$ignored" | while read -r id reason; do
+				echo {{ note([YELLOW + '$id', style('dim') + '$reason']) }};
+			done;
+		fi;
+	fi
+
+	echo {{ info(shell('cargo-deny --version')) }}
 
 	cargo-deny --all-features --workspace --log-level error check
 
@@ -91,6 +106,8 @@ alias fmt := format
 check_rust:
 	echo {{ title(['Check Rust code formatting with', BOLD + 'cargo fmt']) }}
 
+	# Used in CI, in `workflows/test-rust.yaml`.
+
 	echo {{ info(shell('cargo fmt --version')) }}
 	cargo fmt --all --check
 
@@ -103,21 +120,33 @@ check_rust:
 [arg('strict', long='strict', flag, help='Enable strict Ystorian lints')]
 [group('Rust')]
 [no-exit-message]
+[script]
 clippy links strict dupes fix profile='dev': check_env
 	echo {{ title(['Run', BOLD + 'cargo clippy']) }}
-	{{ set_title('🦀 ' + recipe_name()) }}
-	{{ if !links { echo(dim(['Clippy docs links are hidden by default, set', BOLD + '--links', 'to show them'])) } }}
+
+	# Used in CI, in `workflows/test-rust.yaml`.
+
+	profile='{{ profile }}';
+
+	# Force the `ci` profile in CI.
+	if [ -n "${CI:-}" ]; then
+		# The `ci` profile runs Cargo with `--frozen` (locked and offline).
+		profile='ci';
+	else
+		{{ if !links { echo(dim(['Clippy docs links are hidden by default, set', MAGENTA + '--links', 'to show them'])) } }}
+	fi
+
 	{{ if dupes { echo(warning([BOLD + 'dupes', 'will be flagged'])) } }}
-	{{ if strict { echo(warning([BOLD + 'strict', 'mode enabled with Ystorian lints'])) } }}
+	{{ if strict { echo(warning([BOLD + 'strict', 'mode with', BOLD + 'Ystorian', 'lints'])) } }}
 	{{ if fix { echo(warning([BOLD + 'fix', 'mode enabled'])) } }}
 
-	# The `ci` profile runs offline.
+	{{ display_profile('$profile') }}
 
-	{{ if !links && !strict { 'env CLIPPY_DISABLE_DOCS_LINKS=true' } }} \
+	{{ if !links { 'env CLIPPY_DISABLE_DOCS_LINKS=true' } }} \
 	cargo clippy \
-		{{ if profile != 'release' { '--profile ' + profile + ' --quiet' } else { '--release' } }} \
+		{{ if '$profile' != 'release' { '--profile $profile --quiet' } else { '--release' } }} \
 		{{ if fix { '--fix --allow-dirty' } }} \
-		{{ if profile == 'ci' { '--frozen' } }} \
+		{{ if '$profile' == 'ci' { '--frozen' } }} \
 		--all-targets --all-features --all -- \
 		--warn clippy::pedantic \
 		--warn clippy::cargo \
@@ -129,7 +158,7 @@ clippy links strict dupes fix profile='dev': check_env
 		{{ prepend('--allow clippy::', clippy_allow_list) }} \
 		--deny warnings
 
-	echo {{ done([profile, reset_title]) }}
+	echo {{ done(['$profile', reset_title]) }}
 
 # Clippy with only `lint`
 [env('CARGO_TERM_QUIET', 'true')]
@@ -157,7 +186,6 @@ clippy_fix: check_env
 [script]
 test profile='dev': check_env
 	echo {{ title(['Run', BOLD + 'cargo test']) }}
-	{{ display_profile(profile) }}
 
 	# Notes:
 	# - `kache test-runner` version 1.00 errors with "no LC_RPATH's found".
@@ -166,21 +194,30 @@ test profile='dev': check_env
 
 	cargo_test='cargo test --all-features --workspace --future-incompat-report';
 
+	profile='{{ profile }}';
+
+	# Force the `ci` profile in CI.
+	if [ -n "${CI:-}" ]; then
+		profile='ci';
+	fi
+
+	{{ display_profile('$profile') }}
+
 	# Bypass `kache` on macOS.
 	env -u CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER >/dev/null;
 
-	if [ "{{ profile }}" = "ci" ]; then
+	if [ "$profile" = "ci" ]; then
 		$cargo_test --frozen --profile ci;
-	elif [ "{{ profile }}" != "release" ]; then
-		if ! $cargo_test --quiet --profile {{ profile }} >/dev/null 2>&1; then
+	elif [ "$profile" != "release" ]; then
+		if ! $cargo_test --quiet --profile $profile >/dev/null 2>&1; then
 			echo {{ warning('Tests failed, running again with verbose output') }};
-			$cargo_test --profile {{ profile }};
+			$cargo_test --profile $profile;
 		fi;
 	else
 		$cargo_test --release;
 	fi
 
-	echo {{ done([profile, reset_title]) }}
+	echo {{ done(['$profile', reset_title]) }}
 
 # Clean the workspace
 [group('Rust')]
@@ -191,19 +228,30 @@ clean_workspace:
 
 	echo {{ done('') }}
 
-# Delete the workspace artifacts of `profile`, keep the dependencies
+# Delete the workspace artifacts and keep the dependencies
 [group('Rust')]
 [script]
 prune_target profile='dev': check_command_jq
-	echo {{ title(['Prune the workspace artifacts in', BOLD + 'target/' + profile]) }}
-	# Used before the CI saves the Cargo cache.
+	echo {{ title(['Prune the workspace artifacts in', BOLD + 'target']) }}
+
+	# Used in CI, the last step in `workflows/test-rust.yaml`.
+	# This is then run before `Cache the Cargo crates` saves the cache.
+
+	profile='{{ profile }}';
+
+	# Force the `ci` profile in CI.
+	if [ -n "${CI:-}" ]; then
+		profile='ci';
+	fi
 
 	# Cargo names the folder `debug` for `dev` and `test`, `release` for `bench`.
-	case "{{ profile }}" in
+	case $profile in
 		dev | test) dir="target/debug" ;;
 		bench) dir="target/release" ;;
-		*) dir="target/{{ profile }}" ;;
+		*) dir="target/$profile" ;;
 	esac
+
+	echo {{ info(['Target:', BOLD + 'target/$profile']) }}
 
 	if [ ! -d "$dir" ]; then
 		echo {{ warning('The target is empty for this profile, nothing to prune') }};
@@ -216,11 +264,12 @@ prune_target profile='dev': check_command_jq
 	# Remove the `\r` that `jq` adds on Windows.
 	packages="$(cargo metadata --frozen --no-deps --format-version 1 \
 		| jq -r '.packages[].name | "-p " + .' | tr -d '\r')"
-	cargo clean --frozen --quiet --profile {{ profile }} $packages
+	cargo clean --frozen --quiet --profile $profile $packages
 	rm -rf "$dir/incremental" "$dir/examples"
+
 	echo {{ note(['After pruning: ', GREEN + '$(du -sh "target")']) }};
 
-	echo {{ done(profile) }}
+	echo {{ done('$profile') }}
 
 # Build and install on this machine
 [group('Rust')]
@@ -236,6 +285,8 @@ install: check_env
 [group('Rust')]
 fetch:
 	echo {{ title(['Run', BOLD + 'cargo fetch', 'for', BOLD + host_tuple]) }}
+
+	# Used in CI, in `workflows/test-rust.yaml`.
 
 	cargo fetch --locked --verbose --target "{{ host_tuple }}"
 

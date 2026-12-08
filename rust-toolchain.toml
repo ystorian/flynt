@@ -1,0 +1,4 @@
+# @template/rust-toolchain.toml
+
+[toolchain]
+channel = "1.100.1"

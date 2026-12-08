@@ -67,7 +67,7 @@ echo(text) := 'echo ' + text
 # - To set the title to "Running": `{{ set_title('Running') }}`
 # - To reset the title: `echo "{{ reset_title('') }}"`
 # - or: `{{ set_title('') }}`
-set_title(title) := "printf '" + '\033]0;%s\007' + "' " + '"' + title + '"'
+set_title(title) := if env('CI', '') == '' { "printf '" + '\033]0;%s\007' + "' " + '"' + title + '"' } else { '' }
 reset_title := "\u{1b}]0;\u{7}"
 
 ## Strings.
@@ -291,11 +291,11 @@ test_var *variable:
 check_command command brew=[] cargo=[] macos=[] linux=[] windows=[] winget=[]:
 	if ! command -v {{ command }} >/dev/null 2>&1; then
 		echo {{ error(['The command', BOLD + command, 'is not available']) }};
-		{{ if brew { echo(info(['To install it with HomeBrew, run:', MAGENTA + 'just brew' + brew])) } }}
+		{{ if brew && os() != 'windows' { echo(info(['To install it with HomeBrew, run:', MAGENTA + 'just brew ' + brew])) } }}
 		{{ if macos && os() == 'macos' { echo(info(['To install it on macOS, run:', MAGENTA + macos])) } }}
 		{{ if linux && os() == 'linux' { echo(info(['To install it on Linux, run:', MAGENTA + linux])) } }}
 		{{ if windows && os() == 'windows' { echo(info(['To install it on Windows, run:', MAGENTA + windows])) } }}
-		{{ if winget { echo(info(['To install it on Windows, run:', MAGENTA + 'just winget ' + winget])) } }}
+		{{ if winget && os() == 'windows' { echo(info(['To install it on Windows, run:', MAGENTA + 'just winget ' + winget])) } }}
 		{{ if cargo { echo(info(['To install it, run:', MAGENTA + 'just cargo_install ' + cargo])) } }}
 		exit 1;
 	fi
@@ -366,7 +366,7 @@ check_just:
 check_markdown: check_command_bun
 	echo {{ title(['Check all', BOLD + 'markdown', 'files']) }}
 
-	bun x --bun markdownlint-cli2 "**/*.md" "#**/.terraform" "#**/data"
+	bun x --bun markdownlint-cli2 "**/*.md" "#**/.terraform" "#**/data" "#**/vendor" "#.*/**" "#TODO.md"
 
 	echo {{ done('') }}
 
@@ -431,6 +431,13 @@ no_index dir='.':
 	just no_index_dir "{{ absolute_path(dir + '/' + 'terraform/.terraform') }}"
 
 	echo {{ done('') }}
+
+# Disable content indexing on generated files, aka `Turbo Boost`
+[group('Utils')]
+[linux]
+[no-exit-message]
+no_index dir='.':
+	echo {{ dim(GREEN + absolute_path(dir)) }}
 
 # Disable Spotlight indexing and Time Machine backups on a directory
 [group('Utils')]
@@ -520,8 +527,8 @@ winget id:
 
 # Install with Homebrew
 [group('Utils')]
-[macos]
 [private]
+[unix]
 brew formula:
 	brew install {{ formula }}
 

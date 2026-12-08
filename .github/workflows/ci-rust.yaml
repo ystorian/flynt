@@ -25,7 +25,7 @@ jobs:
 
   changes:
     name: Workflows
-    uses: ystorian/workflows/.github/workflows/detect_changes.yaml@46d10d829ac525544a499be7caf21927a957c4de # v1.10.0
+    uses: ystorian/workflows/.github/workflows/detect-changes.yaml@3b3a7d25dcbf13a4c2e69c33274823f3674a5593 # v2.1.1
     permissions:
       contents: read
     with:
@@ -36,7 +36,7 @@ jobs:
     name: Workflows
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    uses: ystorian/workflows/.github/workflows/check.yaml@46d10d829ac525544a499be7caf21927a957c4de # v1.10.0
+    uses: ystorian/workflows/.github/workflows/check.yaml@3b3a7d25dcbf13a4c2e69c33274823f3674a5593 # v2.1.1
     permissions:
       actions: write # Required to cancel the `test` jobs on failure.
       contents: read
@@ -49,12 +49,11 @@ jobs:
     name: Workflows
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    uses: ystorian/workflows/.github/workflows/test_rust.yaml@46d10d829ac525544a499be7caf21927a957c4de # v1.10.0
+    uses: ystorian/workflows/.github/workflows/test-rust.yaml@3b3a7d25dcbf13a4c2e69c33274823f3674a5593 # v2.1.1
     permissions:
       contents: read
     with:
       runners: '["ubuntu-26.04-arm", "windows-11-arm", "macos-26"]'
-      rust_version: "1.100"
       clippy_strict: true
       timeout: 5
 
@@ -63,7 +62,7 @@ jobs:
     name: Workflows
     needs: test
     if: github.ref == 'refs/heads/main'
-    uses: ystorian/workflows/.github/workflows/cargo_cache_cleanup.yaml@46d10d829ac525544a499be7caf21927a957c4de # v1.10.0
+    uses: ystorian/workflows/.github/workflows/cargo-cache-cleanup.yaml@3b3a7d25dcbf13a4c2e69c33274823f3674a5593 # v2.1.1
     permissions:
       actions: write # Required to list and delete the cache entries.
 
@@ -73,6 +72,6 @@ jobs:
     name: Workflows
     needs: [changes, check, test]
     if: always()
-    uses: ystorian/workflows/.github/workflows/status_check.yaml@46d10d829ac525544a499be7caf21927a957c4de # v1.10.0
+    uses: ystorian/workflows/.github/workflows/status-check.yaml@3b3a7d25dcbf13a4c2e69c33274823f3674a5593 # v2.1.1
     with:
       needs: ${{ toJSON(needs) }}
