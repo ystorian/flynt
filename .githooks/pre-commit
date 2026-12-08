@@ -6,6 +6,7 @@
 
 # .just/git.just
 just precommit_just
+just precommit_typos
 
 # .just/cargo.just
 just precommit_cargo

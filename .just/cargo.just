@@ -8,10 +8,10 @@ llvm_path := '%ProgramFiles(x86)%\Microsoft Visual Studio\18\BuildTools\VC\Tools
 windows_kits := '%ProgramFiles(x86)%\Windows Kits\10\bin\10.0.28000.0\arm64'
 
 # Cargo tools required for all Rust projects.
-required_cargo_tools := ['cargo-clean-all', 'cargo-deny', 'cargo-update', 'just', 'tomli']
+required_cargo_tools := ['cargo-clean-all', 'cargo-deny', 'cargo-update', 'just', 'tomli', 'typos-cli']
 # Note:
 # - Additional Cargo tools required by this project are defined in `.just/_main.just`.
-# - In `_main.just` set the variable `additional_cargo_tools := []` for none.
+# - In `_main.just`, add `just install_cargo_tools <tool>` in the `setup` recipe.
 
 # API token for `crates.io`.
 #
@@ -24,6 +24,17 @@ crates_io_token := trim(replace(shell('tomli query \
 
 # User-Agent for `crates.io`, required for API requests.
 crates_io_user_agent := 'cargo-just (+https://github.com/' + owner + '/' + repo + ')'
+
+rust_installed_version() := `RUSTUP_AUTO_INSTALL=0 rustc +stable --version | cut -d ' ' -f 2`
+rust_toolchain_version() := `tomli query --filepath rust-toolchain.toml toolchain.channel 2>/dev/null | tr -d '" ' || true`
+rust_available_version() := `rustup check 2>/dev/null | grep '^stable-' | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | tail -n 1 || true`
+
+# pr_cargo.
+# Name of the branch for the Cargo.lock bump PR.
+bump_branch := 'bump-cargo'
+
+# Title of the PR.
+bump_title := 'Bump Cargo dependencies'
 
 # Return true if publish is true in Cargo.toml (supports workspace).
 cargo_is_publishable := if trim(shell('tomli query --filepath Cargo.toml workspace.package.publish 2>/dev/null || tomli query --filepath Cargo.toml package.publish 2>/dev/null || echo false')) == 'true' { 'true' } else { 'false' }
@@ -48,22 +59,20 @@ install_cargo_tools *tools:
 	# Install cargo-binstall first.
 	if ! command -v cargo-binstall >/dev/null 2>&1; then
 		echo {{ BLUE }}Install {{ GREEN }}cargo-binstall{{ NORMAL }};
-		cargo install --locked --target {{ native_target }} cargo-binstall;
+		cargo install --locked cargo-binstall;
 	fi
 
-	echo {{ dim(['Required:', GREEN + required_cargo_tools]) }}
-	echo {{ dim(['Additional:', YELLOW + additional_cargo_tools]) }}
-	{{ if tools { echo(info(['Arguments:', BOLD + join_list(tools)])) } }}
+	echo {{ note(['Required:  ', GREEN + required_cargo_tools]) }}
+	{{ if tools { echo(info(['Additional:', BOLD + join_list(tools)])) } }}
 
 	cargo-binstall --log-level warn --locked --no-confirm --disable-telemetry \
-		--targets {{ native_target }} \
 		{{ join_list(required_cargo_tools) }} \
-		{{ join_list(additional_cargo_tools) }} \
 		{{ if tools { join_list(tools) } }} \
 		&& echo {{ done('') }} \
 		|| echo {{ error(['Could not install', BOLD + join_list(tools)]) }}
 
 # List installed Cargo tools
+[group('Cargo')]
 list_cargo_tools:
 	echo {{ title('Installed cargo tools') + GREEN }}
 	cargo-binstall --list
@@ -90,12 +99,19 @@ update_rust:
 	echo {{ done('') }}
 
 # Update Cargo tools
+[arg('quiet', long='quiet', flag, help='Quiet mode')]
+[arg('no_cooldown', long='no-cooldown', flag, help='No cooldown for updates')]
 [group('Cargo')]
-update_cargo_tools: install_cargo_tools
+update_cargo_tools no_cooldown quiet:
 	echo {{ title('Update cargo tools') }}
-	echo {{ dim(['Cooldown:', GREEN + BOLD + '7', GREEN + 'days']) }}
+	{{ if no_cooldown { echo(warning('No cooldown period')) } }}
+	{{ if !no_cooldown { echo(dim(['Cooldown:', GREEN + BOLD + '7', GREEN + 'days'])) } }}
 
-	cargo install-update --all --git --locked --cooldown 7d --quiet
+	cargo install-update --all --git --locked \
+		{{ if !no_cooldown { '--cooldown 7d' } }} \
+		{{ if quiet { '--quiet' } }}
+
+	just list_cargo_tools
 
 	echo {{ done('') }}
 
@@ -118,6 +134,75 @@ bump_cargo:
 	just check_deny
 
 	echo {{ done('') }}
+
+# Bump Cargo.lock on a new branch, create a PR, and merge
+[group('Cargo')]
+[no-exit-message]
+[script]
+pr_cargo branch=bump_branch: check_command_gh
+	echo {{ title(['Create a', BOLD + bump_title, ' pull request on', YELLOW + ' ' + branch]) }}
+
+	just check_pr_branch '{{ branch }}';
+
+	# New version in `Cargo.toml`, if bumped.
+	version="$(git diff -U0 HEAD -- Cargo.toml | sed -nE 's/^\+version = "(.+)"$/\1/p' | head -n 1)";
+
+	# Modified files with this version bump.
+	files='';
+	if [ -n "$version" ]; then
+		echo {{ info(['Version bumped to', GREEN + BOLD + '$version']) }};
+		for file in $(git ls-files --modified); do
+			if git diff -U0 HEAD -- "$file" | grep -qxF "+version = \"$version\""; then
+				echo {{ dim(GREEN + '$file') }};
+				files="$files $file";
+			fi;
+		done;
+	fi
+
+	just lock_cargo
+
+	echo {{ dim(['cargo', BOLD + 'update']) }};
+	if ! output="$(CARGO_TERM_COLOR=never cargo update 2>&1)"; then
+		echo "$output" >&2;
+		echo {{ error(['Could not run', BOLD + 'cargo update']) }};
+		exit 1;
+	fi
+
+	if [ -z "$version" ] && git diff --quiet -- Cargo.lock; then
+		echo {{ warning('No crates to bump') }};
+		exit 0;
+	fi
+
+	# Crates from the `cargo update` output.
+	crates="$(echo "$output" | sed -nE \
+		-e 's/^ *Updating ([^ ]+) (v[^ ]+) -> (v[^ ]+).*/- Update `\1` \2 -> \3/p' \
+		-e 's/^ *Downgrading ([^ ]+) (v[^ ]+) -> (v[^ ]+).*/- Downgrade `\1` \2 -> \3/p' \
+		-e 's/^ *Adding ([^ ]+) (v[^ ]+).*/- Add `\1` \2/p' \
+		-e 's/^ *Removing ([^ ]+) (v[^ ]+).*/- Remove `\1` \2/p')";
+
+	echo {{ info('Bumped crates:') }};
+	echo "$crates" | while IFS= read -r crate; do
+		echo {{ dim(GREEN + '$crate') }};
+	done
+
+	if ! just check_deny; then
+		echo {{ error(['Fix', BOLD + 'cargo deny', 'or restore', BOLD + 'Cargo.lock']) }};
+		exit 1;
+	fi
+
+	pr_title='{{ bump_title }}';
+	body='';
+	if [ -n "$version" ]; then
+		pr_title="Bump version to $version and Cargo dependencies";
+		body="$(printf 'Bump the version to `%s` in these files:\n\n' "$version"; printf -- '- `%s`\n' $files)";
+	fi
+	if [ -n "$crates" ]; then
+		# Blank line after the version list.
+		sep="${body:+\\n\\n}";
+		body="$body$(printf "$sep"'Bump these crates in `Cargo.lock`:\n\n%s\n' "$crates")";
+	fi
+
+	just create_pr '{{ branch }}' "$pr_title" "$body" Cargo.lock $files
 
 # Check the crate for publication in crates.io
 [group('Cargo')]
@@ -291,16 +376,17 @@ check_build_tools: check_command_bash
 	error='';
 
 	just test_var {{ llvm_var }}
-	echo {{ dim(['LLVM environment variable:', BOLD + llvm_var, '=', YELLOW + env(llvm_var)]) }}
+	echo {{ info('LLVM environment variable set') }}
+	echo {{ dim(['Name:', GREEN + llvm_var]) }}
+	echo {{ dim(['Value:', GREEN + env(llvm_var)]) }}
 
-	if [ -d "${{ llvm_var }}" ]; then
-		echo {{ dim(['LLVM directory:', GREEN + env(llvm_var)]) }}
-	else
-		echo {{ error(['LLVM directory not found:', BOLD + env(llvm_var)]) }};
+	if [ ! -d "${{ llvm_var }}" ]; then
+		echo {{ error(['LLVM directory not found:', RED + env(llvm_var)]) }};
 		error='1';
 	fi
 
 	if [ -f "{{ env(llvm_var) }}/lld-link.exe" ]; then
+		echo {{ info(['Found', GREEN + 'lld-link']) }}
 		echo {{ dim(['lld-link version:', GREEN + shell('"' + env(llvm_var) + '/lld-link.exe" --version')]) }};
 	else
 		echo {{ error(['lld-link.exe not found in:', RED + env(llvm_var)]) }};
@@ -309,22 +395,86 @@ check_build_tools: check_command_bash
 
 	signtool=$(command -v signtool || true);
 	if [ -f "$signtool" ]; then
-		echo {{ dim(['signtool:', which('signtool')]) }};
+		echo {{ info(['Found', GREEN + 'signtool']) }}
+		echo {{ dim(['signtool path:', GREEN + which('signtool')]) }};
 	else
-		echo {{ error(['Executable not found:', RED + 'signtool.exe']) }};
-		echo {{ info(['PATH should contain', MAGENTA + windows_kits]) }};
+		echo {{ error('signtool not found') }};
+		echo {{ note(['PATH should contain', MAGENTA + windows_kits]) }};
 		error='1';
 	fi
 
 	if [[ "{{ env('PATH') }}" =~ "{{ env(llvm_var) }}" ]]; then
-		echo {{ dim(['PATH contains', GREEN + env(llvm_var)]) }};
+		echo {{ info(['PATH contains the variable', GREEN + llvm_var]) }};
 	else
-		echo {{ error(['PATH does not contain', BLUE + env(llvm_var)]) }};
+		echo {{ error(['PATH does not contain the variable', RED + llvm_var]) }};
 		error='1';
 	fi
 
-	if [-n "$error" ]; then
-		echo {{ done('') }};
-	else
-		exit $error;
+	echo {{ done('') }};
+	exit $error;
+
+# Check the Rust version in `rust-toolchain.toml`
+[group('Cargo')]
+[no-exit-message]
+[script]
+check_toolchain:
+	echo {{ title(['Check Rust version in', BOLD + 'rust-toolchain.toml']) }}
+
+	rust_installed_version='{{ rust_installed_version() }}'
+	rust_toolchain_version='{{ rust_toolchain_version() }}'
+	rust_available_version='{{ rust_available_version() }}'
+
+	echo {{ info(['Installed:', BOLD + '$rust_installed_version']) }}
+	echo {{ info(['Toolchain:', BOLD + '$rust_toolchain_version']) }}
+	echo {{ info(['Available:', BOLD + '$rust_available_version']) }}
+
+	error=0
+
+	if [ ! -f 'rust-toolchain.toml' ]; then
+		echo {{ error(['File not found:', RED + 'rust-toolchain.toml']) }}
+		error=1;
 	fi
+
+	if [ "$rust_installed_version" != "$rust_available_version" ]; then
+		echo {{ error(['Installed version differs from the available version']) }};
+		error=1;
+	fi
+
+	if [ "$rust_toolchain_version" != "$rust_available_version" ]; then
+		echo {{ error(['Toolchain version differs from the available version']) }};
+		error=1;
+	fi
+
+	if [ "$error" = 0 ]; then
+		echo {{ done('') }}
+	fi
+
+	exit $error
+
+# Create or update `rust-toolchain.toml` with the installed Rust version
+[group('Cargo')]
+[no-exit-message]
+[script]
+update_toolchain:
+	echo {{ title(['Update Rust version in', BOLD + 'rust-toolchain.toml']) }}
+
+	if [ ! -f 'rust-toolchain.toml' ]; then
+		touch 'rust-toolchain.toml'
+		echo {{ info(['Created', BOLD + 'rust-toolchain.toml']) }}
+	fi
+
+	rust_installed_version='{{ rust_installed_version() }}'
+	rust_toolchain_version='{{ rust_toolchain_version() }}'
+	rust_available_version='{{ rust_available_version() }}'
+
+	if [ "$rust_toolchain_version" != "$rust_installed_version" ]; then
+		tomli set --filepath 'rust-toolchain.toml' --type str --in-place toolchain.channel "$rust_installed_version"
+		echo {{ info(['Updated toolchain to', BOLD + '$rust_installed_version']) }}
+	fi
+
+	if [ "$rust_installed_version" != "$rust_available_version" ]; then
+		echo {{ warning(['Newer Rust is available']) }}
+		echo {{ note(['Run', BOLD + 'just update_rust', NORMAL + CYAN + 'and', BOLD + 'just update_toolchain']) }}
+	fi
+
+	echo {{ done('') }}
