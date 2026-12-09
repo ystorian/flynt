@@ -57,6 +57,7 @@ Flynt finds the relevant files in this order:
 3. **Locales**
    - Scan every subdirectory of `locales` and search recursively for `.ftl` files.
 
+> [!NOTE]
 > The layout is `locales/<locale>/**/*.ftl`.
 
 ## Ignored files and text
@@ -76,7 +77,9 @@ By default, these four helpers: `t` and `tn` Askama filters, and `loc` and `loc_
 {{ "mail-count" | tn(&lang, "count", count) }}
 ```
 
-> [!TIP] Askama filters override
+> [!TIP]
+> **Askama filters override**
+>
 > Use `--filters` if the project uses different filter names.
 
 ### Rust functions
@@ -86,7 +89,9 @@ loc("err-not-found", &lang)
 loc_with_args("tpl-elapsed-weeks", &lang, &args)
 ```
 
-> [!TIP] Rust functions override
+> [!TIP]
+> **Rust functions override**
+>
 > Use `--functions` if the project uses different function names.
 
 ### Slint functions
@@ -235,7 +240,8 @@ for finding in &report.missing_keys {
 # Ok::<(), anyhow::Error>(())
 ```
 
-`flynt::check` does not produce any output, use `flynt::report::render` to generate the report.
+> [!TIP]
+> `flynt::check` does not produce any output, use `flynt::report::render` to generate the report.
 
 ## Exit codes
 
