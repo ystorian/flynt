@@ -244,6 +244,21 @@ fn config_file_reads_root() {
 }
 
 #[test]
+fn slint_files_with_src_ext() {
+	let report = check("slint");
+	assert_clean(&report);
+	assert_eq!(report.summary.used, 2);
+}
+
+#[test]
+fn slint_files_skipped_default() {
+	let report = check_with("slint", |cli| cli.src_ext = Some(vec!["rs".to_owned()]));
+	assert_eq!(report.summary.used, 1);
+	assert_eq!(report.unused_keys.len(), 1);
+	assert_eq!(report.unused_keys[0].key, "slint-key");
+}
+
+#[test]
 fn cli_overrides_config_file() {
 	let cli = PartialConfig {
 		root: Some(fixture("config_file")),

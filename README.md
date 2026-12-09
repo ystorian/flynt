@@ -89,6 +89,23 @@ loc_with_args("tpl-elapsed-weeks", &lang, &args)
 > [!TIP] Rust functions override
 > Use `--functions` if the project uses different function names.
 
+### Slint functions
+
+Flynt finds the same function calls in other languages, such as [Slint](https://slint.dev). The key
+must be the first argument:
+
+```slint
+title: Locale.tr("window-title");
+```
+
+Add the extension and the directory in `.flynt.toml`:
+
+```toml
+add-src = ["app/ui"]
+src-ext = ["rs", "slint"]
+functions = ["loc", "tr"]
+```
+
 ## Options
 
 | `flynt` flags                 | `.flynt.toml` keys | Default values                           |
@@ -102,6 +119,7 @@ loc_with_args("tpl-elapsed-weeks", &lang, &args)
 | `--reference-locale <LOCALE>` | `reference-locale` | `en`                                     |
 | `--src <DIR>`                 | `src`              | `<member>/src` for each workspace member |
 | `--add-src <DIR>`             | `add-src`          | _none_                                   |
+| `--src-ext <EXT>`             | `src-ext`          | `rs`                                     |
 | `--templates <DIR>`           | `templates`        | `<member>/templates` where present       |
 | `--add-templates <DIR>`       | `add-templates`    | _none_                                   |
 | `--template-ext <EXT>`        | `template-ext`     | `html`                                   |

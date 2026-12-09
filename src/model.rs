@@ -44,7 +44,7 @@ impl Display for Location {
 pub enum UsageType {
 	/// An Askama template filter.
 	Template,
-	/// A Rust function call.
+	/// A function call in a source file.
 	Rust,
 }
 
