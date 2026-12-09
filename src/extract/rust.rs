@@ -1,6 +1,8 @@
 // src/extract/rust.rs
 
 //! Extracting translation keys from Rust files.
+//!
+//! Other languages with the same call syntax, such as Slint, work with `src-ext`.
 
 use std::path::Path;
 
@@ -26,7 +28,7 @@ pub fn keys(config: &Config, walker: &Walker) -> Result<Found> {
 
 	let mut found = Found::default();
 	for dir in &config.src {
-		for path in walker.files(dir, is_rust)? {
+		for path in walker.files(dir, |file| is_source(file, config))? {
 			let content = super::scan::read(&path)?;
 			let relative = config.relative(&path);
 			found.usages.extend(keys_in(&pattern, &content, &relative));
@@ -38,9 +40,11 @@ pub fn keys(config: &Config, walker: &Walker) -> Result<Found> {
 	Ok(found)
 }
 
-/// Whether a path is a Rust file.
-fn is_rust(path: &Path) -> bool {
-	path.extension().and_then(|extension| extension.to_str()) == Some("rs")
+/// Whether a path has a source extension.
+fn is_source(path: &Path, config: &Config) -> bool {
+	path.extension()
+		.and_then(|extension| extension.to_str())
+		.is_some_and(|extension| config.is_src_ext(extension))
 }
 
 /// Builds the call pattern from function names.
@@ -200,9 +204,22 @@ mod tests {
 	}
 
 	#[test]
-	fn only_rust_files() {
-		assert!(is_rust(Path::new("a/b.rs")));
-		assert!(!is_rust(Path::new("a/b.html")));
-		assert!(!is_rust(Path::new("a/b")));
+	fn only_source_files() {
+		use crate::config::{Discovered, PartialConfig, resolve};
+
+		let cli = PartialConfig {
+			src_ext: Some(names(&["rs", "slint"])),
+			..PartialConfig::default()
+		};
+		let config = resolve(
+			&cli,
+			&PartialConfig::default(),
+			&Discovered::default(),
+			Path::new("/repo"),
+		);
+		assert!(is_source(Path::new("a/b.rs"), &config));
+		assert!(is_source(Path::new("a/b.slint"), &config));
+		assert!(!is_source(Path::new("a/b.html"), &config));
+		assert!(!is_source(Path::new("a/b"), &config));
 	}
 }

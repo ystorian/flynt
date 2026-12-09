@@ -62,6 +62,10 @@ pub struct PartialConfig {
 	#[arg(long, value_name = "DIR")]
 	pub add_src: Option<Vec<PathBuf>>,
 
+	/// Source file extension; repeatable [default: rs].
+	#[arg(long = "src-ext", value_name = "EXT")]
+	pub src_ext: Option<Vec<String>>,
+
 	// ---- Templates ----
 	/// Template directories to scan (replaces defaults).
 	#[arg(long = "templates", value_name = "DIR")]
@@ -134,6 +138,8 @@ mod tests {
 			"en",
 			"--locales",
 			"de",
+			"--src-ext",
+			"slint",
 			"--template-ext",
 			"j2",
 			"--filters",
@@ -148,6 +154,7 @@ mod tests {
 			r#"
 			locales-dir = "i18n"
 			locales = ["en", "de"]
+			src-ext = ["slint"]
 			template-ext = ["j2"]
 			filters = ["tr"]
 			unused = "error"

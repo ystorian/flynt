@@ -27,6 +27,8 @@ pub const CONFIG_FILE: &str = ".flynt.toml";
 
 /// Built-in default for [`Config::locales_dir`].
 pub const DEFAULT_LOCALES_DIR: &str = "locales";
+/// Built-in default for [`Config::src_ext`].
+pub const DEFAULT_SRC_EXT: &[&str] = &["rs"];
 /// Built-in default for [`Config::template_ext`].
 pub const DEFAULT_TEMPLATE_EXT: &[&str] = &["html"];
 /// Built-in default for [`Config::filters`].
@@ -101,6 +103,8 @@ pub struct Config {
 	pub reference_locale: String,
 	/// Rust source directories to scan.
 	pub src: Vec<PathBuf>,
+	/// Source file extensions, lowercase, no dot.
+	pub src_ext: Vec<String>,
 	/// Template directories to scan.
 	pub templates: Vec<PathBuf>,
 	/// Template file extensions, lowercase, no dot.
@@ -243,14 +247,15 @@ pub fn resolve(
 		locales,
 		reference_locale,
 		src: merge_paths(src, add_src),
+		src_ext: extensions(
+			&[cli.src_ext.as_deref(), file.src_ext.as_deref()],
+			DEFAULT_SRC_EXT,
+		),
 		templates: merge_paths(templates, add_templates),
-		template_ext: pick_strings(
+		template_ext: extensions(
 			&[cli.template_ext.as_deref(), file.template_ext.as_deref()],
-			&defaults(DEFAULT_TEMPLATE_EXT),
-		)
-		.into_iter()
-		.map(|ext| ext.trim_start_matches('.').to_lowercase())
-		.collect(),
+			DEFAULT_TEMPLATE_EXT,
+		),
 		filters: pick_strings(
 			&[cli.filters.as_deref(), file.filters.as_deref()],
 			&defaults(DEFAULT_FILTERS),
@@ -281,6 +286,12 @@ impl Config {
 	#[must_use]
 	pub fn relative(&self, path: &Path) -> PathBuf {
 		path.strip_prefix(&self.root).unwrap_or(path).to_path_buf()
+	}
+
+	/// Whether `ext` is a source extension.
+	#[must_use]
+	pub fn is_src_ext(&self, ext: &str) -> bool {
+		self.src_ext.contains(&ext.to_lowercase())
 	}
 
 	/// Whether `ext` is a configured extension.
@@ -335,6 +346,14 @@ fn pick_strings(layers: &[Option<&[String]>], fallback: &[String]) -> Vec<String
 		.to_vec()
 }
 
+/// As `pick_strings`, lowercase without a dot.
+fn extensions(layers: &[Option<&[String]>], fallback: &[&str]) -> Vec<String> {
+	pick_strings(layers, &defaults(fallback))
+		.into_iter()
+		.map(|ext| ext.trim_start_matches('.').to_lowercase())
+		.collect()
+}
+
 /// As `pick_strings` with path from root.
 fn pick_paths(layers: &[Option<&[PathBuf]>], fallback: &[PathBuf], root: &Path) -> Vec<PathBuf> {
 	layers.iter().copied().flatten().next().map_or_else(
@@ -387,6 +406,7 @@ mod tests {
 		let config = resolved(&PartialConfig::default(), &PartialConfig::default());
 		assert_eq!(config.locales_dir, PathBuf::from("/repo/locales"));
 		assert_eq!(config.manifest_path, PathBuf::from("/repo/Cargo.toml"));
+		assert_eq!(config.src_ext, vec!["rs".to_owned()]);
 		assert_eq!(config.template_ext, vec!["html".to_owned()]);
 		assert_eq!(config.filters, vec!["t".to_owned(), "tn".to_owned()]);
 		assert_eq!(
@@ -539,6 +559,18 @@ mod tests {
 			resolved(&cli, &PartialConfig::default()).reference_locale,
 			"fr"
 		);
+	}
+
+	#[test]
+	fn src_ext_normalized() {
+		let cli = PartialConfig {
+			src_ext: Some(vec!["RS".to_owned(), ".slint".to_owned()]),
+			..PartialConfig::default()
+		};
+		let config = resolved(&cli, &PartialConfig::default());
+		assert_eq!(config.src_ext, vec!["rs".to_owned(), "slint".to_owned()]);
+		assert!(config.is_src_ext("Slint"));
+		assert!(!config.is_src_ext("html"));
 	}
 
 	#[test]

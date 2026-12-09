@@ -57,6 +57,7 @@ Flynt finds the relevant files in this order:
 3. **Locales**
    - Scan every subdirectory of `locales` and search recursively for `.ftl` files.
 
+> [!NOTE]
 > The layout is `locales/<locale>/**/*.ftl`.
 
 ## Ignored files and text
@@ -76,7 +77,9 @@ By default, these four helpers: `t` and `tn` Askama filters, and `loc` and `loc_
 {{ "mail-count" | tn(&lang, "count", count) }}
 ```
 
-> [!TIP] Askama filters override
+> [!TIP]
+> **Askama filters override**
+>
 > Use `--filters` if the project uses different filter names.
 
 ### Rust functions
@@ -86,8 +89,27 @@ loc("err-not-found", &lang)
 loc_with_args("tpl-elapsed-weeks", &lang, &args)
 ```
 
-> [!TIP] Rust functions override
+> [!TIP]
+> **Rust functions override**
+>
 > Use `--functions` if the project uses different function names.
+
+### Slint functions
+
+Flynt finds the same function calls in other languages, such as [Slint](https://slint.dev). The key
+must be the first argument:
+
+```slint
+title: Locale.tr("window-title");
+```
+
+Add the extension and the directory in `.flynt.toml`:
+
+```toml
+add-src = ["app/ui"]
+src-ext = ["rs", "slint"]
+functions = ["loc", "tr"]
+```
 
 ## Options
 
@@ -102,6 +124,7 @@ loc_with_args("tpl-elapsed-weeks", &lang, &args)
 | `--reference-locale <LOCALE>` | `reference-locale` | `en`                                     |
 | `--src <DIR>`                 | `src`              | `<member>/src` for each workspace member |
 | `--add-src <DIR>`             | `add-src`          | _none_                                   |
+| `--src-ext <EXT>`             | `src-ext`          | `rs`                                     |
 | `--templates <DIR>`           | `templates`        | `<member>/templates` where present       |
 | `--add-templates <DIR>`       | `add-templates`    | _none_                                   |
 | `--template-ext <EXT>`        | `template-ext`     | `html`                                   |
@@ -217,7 +240,8 @@ for finding in &report.missing_keys {
 # Ok::<(), anyhow::Error>(())
 ```
 
-`flynt::check` does not produce any output, use `flynt::report::render` to generate the report.
+> [!TIP]
+> `flynt::check` does not produce any output, use `flynt::report::render` to generate the report.
 
 ## Exit codes
 
