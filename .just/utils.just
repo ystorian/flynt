@@ -203,18 +203,19 @@ copy_file file directory:
 		echo {{ error(['Could not copy', BOLD + file, 'to', BOLD + directory]) }}
 
 # Create a hardlink on `file` to `link`
+[arg('silent', long='silent', flag, help='No output on success')]
 [group('Utils')]
 [no-exit-message]
 [private]
 [script]
-file_link file link:
+file_link file link silent:
 	if [ ! -f '{{ file }}' ]; then
 		echo {{ error(['File not found:', BOLD + file]) }};
 		exit 1;
 	fi
 
-	ln -f '{{ file }}' '{{ link }}' &&
-		echo {{ dim(['Created hardlink on', BOLD + file, 'to', GREEN + BOLD + link]) }} ||
+	ln -f '{{ file }}' '{{ link }}' \
+		{{ if !silent { '&& echo ' + dim(['Created hardlink on', BOLD + file, 'to', GREEN + BOLD + link]) } }} ||
 		echo {{ error(['Could not create hardlink', BOLD + link, 'to', BOLD + file]) }}
 
 # Delete one or more `file`
@@ -537,20 +538,23 @@ brew formula:
 add_headers:
 	echo {{ title('Add relative path headers') }}
 
+	echo {{ info(['CSS:', BOLD + '*.css']) }}
+	just add_headers_ext --ext='css' --prefix='/*' --suffix='*/'
+
+	echo {{ info(['Fluent translation resources:', BOLD + '*.ftl']) }}
+	just add_headers_ext --ext='ftl' --prefix='###'
+
 	echo {{ info(['Rust:', BOLD + '*.rs']) }}
 	just add_headers_ext --ext='rs' --prefix='//'
+
+	echo {{ info(['Slint:', BOLD + '*.slint']) }}
+	just add_headers_ext --ext='slint' --prefix='//'
 
 	echo {{ info(['TypeScript:', BOLD + '*.ts']) }}
 	just add_headers_ext --ext='ts' --prefix='//'
 
 	echo {{ info(['GitHub workflows:', BOLD + '*.yaml']) }}
 	just add_headers_ext --ext='yaml' --prefix='#'
-
-	echo {{ info(['Fluent translation resources:', BOLD + '*.ftl']) }}
-	just add_headers_ext --ext='ftl' --prefix='###'
-
-	echo {{ info(['CSS:', BOLD + '*.css']) }}
-	just add_headers_ext --ext='css' --prefix='/*' --suffix='*/'
 
 	echo {{ done('') }}
 
@@ -567,6 +571,7 @@ add_headers_ext ext prefix suffix=[]:
 	for file in $files; do
 		[ -f "$file" ] || continue
 		header=$(head -n 1 "$file")
+		case "$header" in "{{ prefix }} @template/"*|"{{ prefix }} Generated "*) continue ;; esac
 		[ "$header" = "{{ prefix }} $file$suffix" ] && printf '\r\033[2K\033[2;32m   %s' "$file" && continue
 		tmp=$(mktemp)
 		case "$header" in

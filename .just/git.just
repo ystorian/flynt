@@ -15,7 +15,7 @@ repo := replace_regex(owner_repo, '^.*/', '')
 
 # pr_refresh.
 # Paths of the tooling files to refresh.
-tooling_path_list := ['.just', '.github', '.githooks', '.vscode', '.clippy.toml', '.dockerignore', '.editorconfig', '.gitattributes', '.gitignore', '.markdownlint.json', '.rustfmt.toml', '.typos.toml', '_typos.toml', 'deny.toml', 'droast.toml', 'justfile', 'rust-toolchain.toml']
+tooling_path_list := ['.just', '.github', '.githooks', '.vscode', '.clippy.toml', '.dockerignore', '.editorconfig', '.gitattributes', '.gitignore', '.markdownlint.json', '.rustfmt.toml', '.typos.toml', '_typos.toml', 'deny.toml', 'droast.toml', 'justfile', 'pinact.yaml', 'rust-toolchain.toml']
 
 # Name of the branch for the tooling refresh PR.
 refresh_branch := 'refresh-tooling'
