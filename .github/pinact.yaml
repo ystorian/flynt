@@ -5,9 +5,15 @@ version: 3
 min_age:
   # Cooldown period in days.
   value: 7
+  # Also check the pinned versions.
+  always: true
 
 rules:
   # No cooldown for our own reusable workflows.
   - min_age: 0
     conditions:
       - expr: ActionRepoOwner == "ystorian"
+  # No cooldown for frequent tool updates.
+  - min_age: 0
+    conditions:
+      - expr: ActionRepoFullName == "taiki-e/install-action"
