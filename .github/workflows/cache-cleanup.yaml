@@ -17,7 +17,7 @@ jobs:
 
   cargo-cache-cleanup:
     name: Workflows
-    uses: ystorian/workflows/.github/workflows/cargo-cache-cleanup.yaml@4b12e9728f075eb54c98960af14e1d71179cfe1c # v2.2.0
+    uses: ystorian/workflows/.github/workflows/cargo-cache-cleanup.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
     permissions:
       actions: write # Required to list and delete the cache entries.
     with:
