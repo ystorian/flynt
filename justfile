@@ -23,14 +23,14 @@ set quiet
 # Enable unstable features.
 set unstable
 
-# Values may be lists of strings instead of strings.
+# Values can be lists of strings, not only strings.
 set lists
 
 # Skip evaluating unused variables.
 set lazy
 
 # Use the `?` sigil to prefix a command.
-# Prefixed commands with exit 1 will stop the current recipe, without stopping other recipes.
+# A prefixed command that exits with 1 stops the current recipe, but not the other recipes.
 set guards
 
 # Import common recipes.

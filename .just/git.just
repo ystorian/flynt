@@ -3,14 +3,14 @@
 # Variables.
 
 # Repository owner (organization) and name.
-# Read `owner/repo` from the git remote URL.
+# Read `owner/repo` from the Git remote URL: this avoids a dependency on `gh`, and uses no GraphQL
+# API quota.
 owner_repo := replace_regex(shell('git remote get-url origin 2>/dev/null || true'), '^.*github\.com[:/]|\.git$', '')
-# This is to avoid a dependency on `gh` and consumming GraphQL API quota.
 
-# Return the repository owner (organization).
+# Repository owner (organization).
 owner := replace_regex(owner_repo, '/.*$', '')
 
-# Return the repository name.
+# Repository name.
 repo := replace_regex(owner_repo, '^.*/', '')
 
 # pr_refresh.
@@ -23,7 +23,7 @@ refresh_branch := 'refresh-tooling'
 # Title of the PR.
 refresh_title := 'Refresh tooling'
 
-# List of check run conclusions failing in CI.
+# Check run conclusions that fail in CI.
 run_failures := '["failure", "cancelled", "timed_out", "action_required", "startup_failure"]'
 
 # Pre-commit hook.
@@ -40,9 +40,9 @@ precommit_script := f'''
 	just precommit_just
 '''
 
-## Recipes.
+# Recipes.
 
-# Enable the git hooks in `.githooks`
+# Enable the Git hooks in `.githooks`
 [group('Git')]
 [no-exit-message]
 [script]
@@ -73,7 +73,7 @@ enable_githooks:
 
 	echo {{ done('') }}
 
-# Check if the git pre-commit hook script is installed
+# Check if the Git pre-commit hook script is installed
 [group('Git')]
 [no-exit-message]
 [script]
@@ -117,7 +117,7 @@ check_precommit:
 
 	echo {{ done('') }}
 
-# Create a git hook pre-commit script.
+# Create a Git pre-commit hook script
 [arg('enable', long='enable', flag, help='Enable the git hooks')]
 [group('Git')]
 [no-exit-message]
@@ -131,7 +131,7 @@ create_precommit enable:
 		just create_file {{ precommit_file }};
 		just write_file {{ precommit_file }} '{{ precommit_script }}';
 	else
-		echo {{ dim(YELLOW + 'Pre-commit script already exist') }};
+		echo {{ dim(YELLOW + 'Pre-commit script already exists') }};
 	fi
 
 	chmod +x {{ precommit_file }} &&
@@ -243,7 +243,7 @@ merge_pr branch=refresh_branch: check_command_gh
 		exit 1;
 	fi
 
-	# Wait for CI, refresh every 5 seconds.
+	# Wait for CI. Refresh every 5 seconds.
 	echo {{ info('Waiting for CI checks') }};
 	tries=0;
 	while true; do
@@ -320,24 +320,24 @@ merge_pr branch=refresh_branch: check_command_gh
 	echo {{ info([GREEN + 'Merged', GREEN + BOLD + '#$number', 'https://github.com/' + owner + '/' + repo + '/pulls/$number']) }}
 	echo {{ done(branch) }}
 
-# Git hook pre-commit script for Just
+# Run the Git pre-commit hook for Just
 [group('Git')]
 [no-exit-message]
 [private]
 [script]
 precommit_just:
 	if ! just --fmt --quiet --check --indentation '{{ "\t" }}'; then
-		echo "justfile is not linted, run: just lint_just" >&2;
+		echo "justfile is not linted: run just lint_just" >&2;
 		exit 1;
 	fi
 	for justfile in `ls .just`; do
 		if ! just --fmt --quiet --check --indentation '{{ "\t" }}' -f .just/$justfile; then
-			echo ".just/$justfile is not linted, run: just lint_just" >&2;
+			echo ".just/$justfile is not linted: run just lint_just" >&2;
 			exit 1;
 		fi;
 	done
 
-# Git hook pre-commit script for Typos
+# Run the Git pre-commit hook for Typos
 [group('Git')]
 [no-exit-message]
 [private]
@@ -418,7 +418,7 @@ check_tag tag allow_dirty:
 			git status --porcelain;
 			exit 1;
 		else
-			echo {{ warning(['The working tree is dirty,', BOLD + 'bypassed by', MAGENTA + '--allow-dirty']) + style('dim') + YELLOW }};
+			echo {{ warning(['The working tree is dirty:', BOLD + 'bypassed by', MAGENTA + '--allow-dirty']) + style('dim') + YELLOW }};
 			git status --porcelain;
 			echo {{ info([YELLOW + 'Ready to tag for release:', repo, GREEN + BOLD + tag, ITALIC + '(tree is dirty)']) }}
 			exit 0;
@@ -489,7 +489,7 @@ push_tag allow_dirty patch minor tag='' commit='':
 	echo {{ done('') }}
 
 # Delete a `tag`
-[confirm(YELLOW + '⚠️  Are you sure to delete the tag ' + RED + tag + YELLOW + ' here and in GitHub? ' + CYAN + '[y/n]')]
+[confirm(YELLOW + '⚠️  Delete the tag ' + RED + tag + YELLOW + ' here and in GitHub? ' + CYAN + '[y/n]')]
 [group('Git')]
 [no-exit-message]
 [script]

@@ -14,7 +14,7 @@ status_check_property := 'require_status_check'
 # GitHub Actions app ID for required status checks.
 github_actions_id := '15368'
 
-# Pinact config file (sets the cooldown period).
+# Pinact configuration file (sets the cooldown period).
 pinact_config := '.github/pinact.yaml'
 
 # Image cooldown.
@@ -23,7 +23,7 @@ cooldown_days := '7'
 # Display `--fast` hint.
 fast_hint(fast) := if env('CI', 'false') == 'false' { if fast { echo(info('Skipping workflows that were checked today')) } else { echo(info(['Use', BOLD + '--fast', 'to skip rechecking today'])) } }
 
-# Rarely used variables and functions, to stop `just-lsp` from complaining
+# Use rare variables to stop `just-lsp` warnings
 [group('GitHub')]
 [private]
 _github_unused:
@@ -97,7 +97,7 @@ update_actions_latest:
 
 	echo {{ done('') }}
 
-# Main pinact recipe
+# Run `pinact`
 [arg('fast', long='fast', flag, help='Cache the result for today')]
 [arg('update', long='update', flag, help='Update and pin actions with a cooldown')]
 [arg('no_cooldown', long='no-cooldown', flag, help='No cooldown for updates')]
@@ -113,10 +113,10 @@ pinact update no_cooldown fast: check_command_pinact
 
 	if [ ! -f "{{ pinact_config }}" ]; then
 		if [ -n "${CI:-}" ]; then
-			echo {{ error(['Config file required in CI:', BOLD + pinact_config]) }};
+			echo {{ error(['Configuration file required in CI:', BOLD + pinact_config]) }};
 			exit 1;
 		else
-			echo {{ warning(['Config file not found:', BOLD + pinact_config]) }};
+			echo {{ warning(['Configuration file not found:', BOLD + pinact_config]) }};
 		fi;
 	fi
 
@@ -247,14 +247,14 @@ env_list_secrets env='production' repo=repo: check_command_gh
 
 	echo {{ done('') }}
 
-# List all secrets not environment restricted
+# List all secrets without an environment restriction
 [group('GitHub')]
 env_list_secrets_all repo=repo: check_command_gh
 	echo {{ title(['List', BOLD + 'all secrets', 'that are', BOLD + 'not environment restricted', 'in', BOLD + owner + '/' + repo]) }}
 
 	gh secret list --repo {{ owner }}/{{ repo }}
 
-	echo {{ warning('Secrets should be restricted to environments!') }}
+	echo {{ warning('Secrets must be restricted to environments') }}
 	echo {{ done('') }}
 
 # Add an action secret to an environment
@@ -310,7 +310,7 @@ check_rulesets_repo repo=repo: check_command_gh check_command_jq
 
 	echo {{ done('') }}
 
-# Check the security policies all organization repositories
+# Check the security policies of all organization repositories
 [group('GitHub')]
 [no-exit-message]
 [script]
@@ -506,7 +506,7 @@ list_org_repos owner=owner: check_command_gh
 	gh api --paginate 'orgs/{{ owner }}/repos?per_page=100' \
 		--jq '.[] | select(.archived | not) | .name' | sort
 
-## Check commands.
+# Check commands.
 
 # Check if `crane` is available
 [group('GitHub')]

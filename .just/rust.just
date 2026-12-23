@@ -39,7 +39,7 @@ check_env:
 check_env:
 	exit 0
 
-# Benchmark
+# Run the benchmarks
 [group('Rust')]
 bench profile='dev': check_env
 	echo {{ title(['Run', BOLD + 'cargo bench']) }}
@@ -67,7 +67,7 @@ check profile='dev': check_env
 check_deny: check_command_deny
 	echo {{ title(['Check dependencies and licenses with', BOLD + 'cargo-deny']) }}
 
-	# Delete the cache if corrupted.
+	# Delete the cache if it is corrupted.
 	cache="${TMPDIR:-${TEMP:-/tmp}}/cargo-deny/std-replacement-data";
 	if [ -d "$cache" ] && { [ ! -f "$cache/.git/HEAD" ] || [ ! -f "$cache/all.bin" ]; }; then
 		just delete_dir "$cache";
@@ -103,17 +103,18 @@ alias fmt := format
 
 # Check Rust code formatting
 [group('Rust')]
+[no-exit-message]
 check_rust:
 	echo {{ title(['Check Rust code formatting with', BOLD + 'cargo fmt']) }}
 
-	# Used in CI, in `workflows/test-rust.yaml`.
+	# CI uses this in `workflows/test-rust.yaml`.
 
 	echo {{ info(shell('cargo fmt --version')) }}
 	cargo fmt --all --check
 
 	echo {{ done('') }}
 
-# Clippy
+# Run Clippy
 [arg('fix', long='fix', flag, help='Fix easy Clippy lints')]
 [arg('links', long='links', flag, help='Show Clippy docs links')]
 [arg('dupes', long='dupes', flag, help='Show warnings on multiple dependency versions')]
@@ -124,7 +125,7 @@ check_rust:
 clippy links strict dupes fix profile='dev': check_env
 	echo {{ title(['Run', BOLD + 'cargo clippy']) }}
 
-	# Used in CI, in `workflows/test-rust.yaml`.
+	# CI uses this in `workflows/test-rust.yaml`.
 
 	profile='{{ profile }}';
 
@@ -133,7 +134,7 @@ clippy links strict dupes fix profile='dev': check_env
 		# The `ci` profile runs Cargo with `--frozen` (locked and offline).
 		profile='ci';
 	else
-		{{ if !links { echo(dim(['Clippy docs links are hidden by default, set', MAGENTA + '--links', 'to show them'])) } }}
+		{{ if !links { echo(dim(['Clippy docs links are hidden: set', MAGENTA + '--links', 'to show them'])) } }}
 	fi
 
 	{{ if dupes { echo(warning([BOLD + 'dupes', 'will be flagged'])) } }}
@@ -160,7 +161,7 @@ clippy links strict dupes fix profile='dev': check_env
 
 	echo {{ done(['$profile', reset_title]) }}
 
-# Clippy with only `lint`
+# Run Clippy with only `lint`
 [env('CARGO_TERM_QUIET', 'true')]
 [group('Rust')]
 clippy_lint lint: check_env
@@ -189,7 +190,7 @@ test profile='dev': check_env
 
 	# Notes:
 	# - `kache test-runner` version 1.00 errors with "no LC_RPATH's found".
-	# - We bypass `kache` on macOS with `env -u CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER`.
+	# - We bypass `kache` on macOS with `unset CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER`.
 	# - The `ci` profile runs once, offline and locked (`--frozen`).
 
 	cargo_test='cargo test --all-features --workspace --future-incompat-report';
@@ -204,13 +205,13 @@ test profile='dev': check_env
 	{{ display_profile('$profile') }}
 
 	# Bypass `kache` on macOS.
-	env -u CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER >/dev/null;
+	unset CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER;
 
 	if [ "$profile" = "ci" ]; then
 		$cargo_test --frozen --profile ci;
 	elif [ "$profile" != "release" ]; then
-		if ! $cargo_test --quiet --profile $profile >/dev/null 2>&1; then
-			echo {{ warning('Tests failed, running again with verbose output') }};
+		if ! $cargo_test --quiet --profile $profile >/dev/null; then
+			echo {{ warning('Tests failed: running again with verbose output') }};
 			$cargo_test --profile $profile;
 		fi;
 	else
@@ -234,8 +235,8 @@ clean_workspace:
 prune_target profile='dev': check_command_jq
 	echo {{ title(['Prune the workspace artifacts in', BOLD + 'target']) }}
 
-	# Used in CI, the last step in `workflows/test-rust.yaml`.
-	# This is then run before `Cache the Cargo crates` saves the cache.
+	# CI runs this as the last step of `workflows/test-rust.yaml`.
+	# It runs before `Cache the Cargo crates` saves the cache.
 
 	profile='{{ profile }}';
 
@@ -244,7 +245,7 @@ prune_target profile='dev': check_command_jq
 		profile='ci';
 	fi
 
-	# Cargo names the folder `debug` for `dev` and `test`, `release` for `bench`.
+	# Cargo names the directory `debug` for `dev` and `test`, and `release` for `bench`.
 	case $profile in
 		dev | test) dir="target/debug" ;;
 		bench) dir="target/release" ;;
@@ -254,7 +255,7 @@ prune_target profile='dev': check_command_jq
 	echo {{ info(['Target:', BOLD + 'target/$profile']) }}
 
 	if [ ! -d "$dir" ]; then
-		echo {{ warning('The target is empty for this profile, nothing to prune') }};
+		echo {{ warning('Target is empty for this profile: nothing to prune') }};
 		exit 0;
 	fi
 
@@ -286,7 +287,7 @@ install: check_env
 fetch:
 	echo {{ title(['Run', BOLD + 'cargo fetch', 'for', BOLD + host_tuple]) }}
 
-	# Used in CI, in `workflows/test-rust.yaml`.
+	# CI uses this in `workflows/test-rust.yaml`.
 
 	cargo fetch --locked --verbose --target "{{ host_tuple }}"
 
