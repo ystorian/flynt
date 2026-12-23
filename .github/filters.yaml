@@ -2,12 +2,12 @@
 
 # Shared path filters for `dorny/paths-filter` in the `changes` job.
 #
-# The filter is set  with `predicate-quantifier = every`:
-# - This is an AND semantics.
-# - It's not possible to re-include a file with a positive pattern.
+# The filter uses `predicate-quantifier = every`:
+# - All the patterns must match (AND).
+# - A positive pattern can't include a file again.
 
 
-# [shared] Common exclusions, changes in these files are ignored in all actions.
+# [shared] Common exclusions: all actions ignore changes in these files.
 _common: &common
   # Must begin with `**`.
   - "**"
@@ -21,7 +21,7 @@ _common: &common
   # Rust.
   - "!.clippy.toml"
   - "!.rustfmt.toml"
-  # Local dev.
+  # Local development.
   - "!compose.Dockerfile"
   - "!compose.yaml"
   - "!droast.toml"
@@ -32,13 +32,18 @@ _common: &common
   # This file.
   - "!.github/filters.yaml"
 
-  # [shared] Exclusions of CI-only files, for test and release filters.
+# [shared] Exclusions of CI-only files, for the `test` and `release` filters.
 _ci: &ci
   - "!deny.toml"
   - "!.gitignore"
-  - "!.github/workflows/ci**.yaml"
+  - "!.github/pinact.yaml"
+  - "!.github/workflows/ci*.yaml"
+  - "!.podman/**"
+  - "!.vscode/**"
+  # Cache and clean up workflows.
+  - "!.github/workflows/*cache*.yaml"
 
-  # [shared] Common exclusions of release files, for CI filter.
+# [shared] Exclusions of the release files, for the CI `check` and `test` filters.
 _release: &release
   - "!*Dockerfile*"
   - "!.dockerignore"
@@ -46,7 +51,7 @@ _release: &release
 
 
 # CI: Ignore files only used in release.
-# This is the default filter, you may want to use `check` and `test` instead.
+# This is the default filter. You can use `check` and `test` instead.
 ci:
   - *common
   - *release
@@ -59,13 +64,8 @@ check:
 # CI test: Ignore files not used by the tests.
 test:
   - *common
-  - *release
   - *ci
-  - "!.github/workflows/**"
-  - "!.github/pinact.yaml"
-  - "!.vscode/**"
-  - "!.podman/**"
-  - "!packager.*.toml"
+  - *release
   - "!docs/**"
   - "!samples/**"
 

@@ -1,6 +1,6 @@
 # @template/.just/utils.just
 
-### Variables.
+# Variables.
 
 # Architecture, using normalized output from `arch()`.
 # - x86_64  -> x64
@@ -15,16 +15,16 @@ native_target := arch() + '-apple-darwin'
 [windows]
 native_target := arch() + '-pc-windows-msvc'
 
-# Random temp file (per-recipe).
+# Random temporary file (for each recipe).
 temp_file := env('TMPDIR') + '/just.' + file_stem(source_file()) + '.' + uuid() + '.tmp'
 # macOS: /var/folders/by/<random>/T//just.<just file>.<uuid>.tmp
 
 # Today's date (yyyy-mm-dd).
 today := datetime('%Y-%m-%d')
 
-### Functions
+# Functions.
 
-## Display functions
+# - Display.
 
 # Display the recipe heading.
 # 🟦 [<message>]
@@ -35,7 +35,7 @@ title(message) := '"' + NORMAL + style(['cyan', 'reverse'], '🟦 ' + join_list(
 done(args) := '"' + NORMAL + '✅ ' + style(['dim', 'green'], datetime('%F %T%.3f ')) + style('green', recipe_name()) + ' ' + style(['dim', 'green'], join_list(args)) + '"'
 
 # Display an error message.
-# Note: add `[no-exit-message]` on recipes for cleaner output.
+# Note: Add `[no-exit-message]` to recipes for a cleaner output.
 # 🟥 <recipe name> Error: [<message>]
 error(message) := '"' + NORMAL + '🟥 ' + style(['red', 'dim'], recipe_name()) + style(['red', 'bold'], ' Error: ') + style('yellow', join_list(message, NORMAL + YELLOW + ' ')) + '"'
 
@@ -58,10 +58,10 @@ dim(message) := '"' + style(['cyan', 'dim'], '   ' + join_list(message, NORMAL +
 # Display in script.
 echo(text) := 'echo ' + text
 
-# Set the terminal title
+# Set the terminal title.
 #
 # Prerequisite:
-# - VS Code: Add `${sequence}` to `terminal.integrated.tabs.title`
+# - VS Code: Add `${sequence}` to `terminal.integrated.tabs.title`.
 #
 # Usage:
 # - To set the title to "Running": `{{ set_title('Running') }}`
@@ -70,17 +70,17 @@ echo(text) := 'echo ' + text
 set_title(title) := if env('CI', '') == '' { "printf '" + '\033]0;%s\007' + "' " + '"' + title + '"' } else { '' }
 reset_title := "\u{1b}]0;\u{7}"
 
-## Strings.
+# - Strings.
 
 # Return a strong password.
 #
 # Notes:
-# - Returns a password between 41 and 59 characters long, with at least 1 special character `_`.
-# - This should be accepted by most systems, some require at least 32, others maximum 64 characters.
-# - The limited alphabet was chosen to be safe for any use case.
+# - The password has 41 to 59 characters, with a minimum of 1 special character `_`.
+# - Most systems accept it: some need a minimum of 32 characters, others a maximum of 64.
+# - The limited alphabet is safe for all use cases.
 # - Just uses `rand::rng()`, which is considered cryptographically secure.
 # - Each call to this function generates a new string.
-# - Entropy is ~239 bits (should be enough for everyone - famous last words).
+# - The entropy is ~239 bits (should be enough for everyone - famous last words).
 alphabet := 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_'
 digit := '0123456789'
 strong_password() := choose('2' + choose('1', digit), alphabet) + '_' + choose('2' + choose('1', digit), alphabet)
@@ -88,7 +88,7 @@ strong_password() := choose('2' + choose('1', digit), alphabet) + '_' + choose('
 # Base64 decode.
 base64_decode(encoded) := shell('base64 -d <<< $1', encoded)
 
-## Files
+# - Files.
 
 # Get a file size.
 file_size(file) := if path_exists(file) { trim(shell('wc -c < "$1"', file)) } else { '? ' + file }
@@ -97,10 +97,10 @@ file_size(file) := if path_exists(file) { trim(shell('wc -c < "$1"', file)) } el
 file_date(file) := if path_exists(file) { shell('date -r "$1" +%F', file) } else { '? (' + file + ')' }
 
 # Shell test: file was changed today.
-# Returns shell code, to accept shell variables like '$file'.
+# Return shell code, to accept shell variables such as '$file'.
 is_today(file) := '[ "$(date -r "' + file + '" +%F)" = "' + today + '" ]'
 
-## Git
+# - Git.
 
 # Get the short commit hash.
 commit() := `git rev-parse --short HEAD`
@@ -108,9 +108,9 @@ commit() := `git rev-parse --short HEAD`
 # Get the branch name.
 branch() := `git branch --show-current`
 
-### Recipes
+# Recipes.
 
-# Rarely used variables and functions, to stop `just-lsp` from complaining
+# Use rare variables to stop `just-lsp` warnings
 [group('Utils')]
 [private]
 _utils_unused:
@@ -127,7 +127,7 @@ _utils_unused:
 	echo {{ set_title('') }}
 	echo {{ strong_password() }}
 
-## Files
+# - Files.
 
 # Create an empty `file`
 [group('Utils')]
@@ -202,7 +202,7 @@ copy_file file directory:
 		echo {{ dim(['Copied', YELLOW + file, 'to', GREEN + BOLD + directory]) }} ||
 		echo {{ error(['Could not copy', BOLD + file, 'to', BOLD + directory]) }}
 
-# Create a hardlink on `file` to `link`
+# Create a hard link `link` to `file`
 [arg('silent', long='silent', flag, help='No output on success')]
 [group('Utils')]
 [no-exit-message]
@@ -216,7 +216,7 @@ file_link file link silent:
 
 	ln -f '{{ file }}' '{{ link }}' \
 		{{ if !silent { '&& echo ' + dim(['Created hardlink on', BOLD + file, 'to', GREEN + BOLD + link]) } }} ||
-		echo {{ error(['Could not create hardlink', BOLD + link, 'to', BOLD + file]) }}
+		echo {{ error(['Could not create hard link', BOLD + link, 'to', BOLD + file]) }}
 
 # Delete one or more `file`
 [arg('silent', long='silent', flag, help='No output on success')]
@@ -232,7 +232,7 @@ delete_file silent *file:
 		fi;
 	done
 
-## Directories
+# - Directories.
 
 # Create one or more directories
 [group('Utils')]
@@ -260,7 +260,7 @@ delete_dir *dir:
 		fi;
 	done
 
-## Variables
+# - Variables.
 
 # Test if one or more environment variables are declared
 [group('Utils')]
@@ -276,7 +276,7 @@ test_var *variable:
 		fi;
 	done
 
-## Tools
+# - Tools.
 
 # Check if a command is available
 [arg('brew', long='brew', short='b', help='Homebrew formula')]
@@ -292,7 +292,7 @@ test_var *variable:
 check_command command brew=[] cargo=[] macos=[] linux=[] windows=[] winget=[]:
 	if ! command -v {{ command }} >/dev/null 2>&1; then
 		echo {{ error(['The command', BOLD + command, 'is not available']) }};
-		{{ if brew && os() != 'windows' { echo(info(['To install it with HomeBrew, run:', MAGENTA + 'just brew ' + brew])) } }}
+		{{ if brew && os() != 'windows' { echo(info(['To install it with Homebrew, run:', MAGENTA + 'just brew ' + brew])) } }}
 		{{ if macos && os() == 'macos' { echo(info(['To install it on macOS, run:', MAGENTA + macos])) } }}
 		{{ if linux && os() == 'linux' { echo(info(['To install it on Linux, run:', MAGENTA + linux])) } }}
 		{{ if windows && os() == 'windows' { echo(info(['To install it on Windows, run:', MAGENTA + windows])) } }}
@@ -315,7 +315,7 @@ check_command_bash:
 check_command_bun:
 	just check_command bun --brew='oven-sh/bun/bun' --winget='Oven-sh.Bun'
 
-# Lints
+# - Lints.
 
 # Lint all Just recipes
 [group('Utils')]
@@ -371,9 +371,9 @@ check_markdown: check_command_bun
 
 	echo {{ done('') }}
 
-## Performances
+# - Performance.
 
-# Disable content indexing on generated files, aka `Turbo Boost`
+# Disable content indexing on generated files (`Turbo Boost`)
 [group('Utils')]
 [macos]
 [no-exit-message]
@@ -399,7 +399,7 @@ no_index dir='.':
 		exit 1; \
 	fi
 
-	## Global.
+	# Global.
 
 	# Rust.
 
@@ -412,7 +412,7 @@ no_index dir='.':
 	# Global Rustup directory.
 	just no_index_dir "{{ env('RUSTUP_HOME') }}"
 
-	## Local.
+	# Local.
 
 	# Git.
 	just no_index_dir "{{ absolute_path(dir + '/' + '.git') }}"
@@ -422,7 +422,7 @@ no_index dir='.':
 	just no_index_dir "{{ absolute_path(dir + '/' + 'target') }}"
 	just no_index_dir "{{ absolute_path(dir + '/' + 'data') }}"
 
-	# Javascript.
+	# JavaScript.
 	just no_index_dir "{{ absolute_path(dir + '/' + 'node_modules') }}"
 
 	# PHP.
@@ -433,7 +433,7 @@ no_index dir='.':
 
 	echo {{ done('') }}
 
-# Disable content indexing on generated files, aka `Turbo Boost`
+# Disable content indexing on generated files (`Turbo Boost`)
 [group('Utils')]
 [linux]
 [no-exit-message]
@@ -447,7 +447,7 @@ no_index dir='.':
 [private]
 no_index_dir dir:
 	# Notes:
-	# - `.metadata_never_index` works only on Volumes, delete them.
+	# - `.metadata_never_index` works only on volumes: delete them.
 	# - `com.apple.metadata:kMDItemSupportFileType` is undocumented.
 
 	?[ -d "{{ absolute_path(dir) }}" ]
@@ -462,7 +462,7 @@ no_index_dir dir:
 		echo {{ note(['Excluded', BOLD + dir, 'from Spotlight indexing']) }}; \
 	fi
 
-	# Disable Time Machine - enable on `.git`.
+	# Disable Time Machine, but enable it on `.git`.
 	if [[ "{{ absolute_path(dir) }}" =~ '/.git' ]]; then \
 		if [[ "$(tmutil isexcluded "{{ absolute_path(dir) }}")" =~ '[Excluded]' ]]; then \
 			tmutil removeexclusion "{{ absolute_path(dir) }}"; \
@@ -484,8 +484,8 @@ no_index_dir dir:
 [windows]
 no_index_dir dir:
 	# Notes:
-	# - Command flags on Windows require double slash since we are running in bash.
-	# - Administrator privileges are required to disable Microsoft Defender on directories.
+	# - Command flags on Windows need a double slash: this runs in bash.
+	# - Microsoft Defender needs administrator privileges for directories.
 
 	?[ -d "{{ absolute_path(dir) }}" ]
 
@@ -612,12 +612,12 @@ check_typos: check_command_typos
 check_command_typos:
 	just check_command typos -c='typos-cli'
 
-# Install cargo tool
+# Install a Cargo tool
 [env("GITHUB_TOKEN", github_token)]
 [group('Utils')]
 [no-exit-message]
 cargo_install tool:
-	echo {{ title(['Install cargo tool', tool, 'with', BOLD + 'cargo-binstall']) }}
+	echo {{ title(['Install Cargo tool', tool, 'with', BOLD + 'cargo-binstall']) }}
 
 	cargo-binstall --log-level warn --locked --no-confirm --disable-telemetry \
 		--targets {{ native_target }} {{ tool }} \

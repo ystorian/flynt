@@ -1,12 +1,12 @@
 # @template/.editorconfig
 
-# top-most EditorConfig file.
+# Top-most EditorConfig file.
 root = true
 
 # All files.
 [*]
 
-# Set default charset to utf-8.
+# Set the default charset to UTF-8.
 charset = utf-8
 
 # Unix-style newlines with a newline ending every file.
@@ -19,7 +19,7 @@ trim_trailing_whitespace = true
 # Use tab indentation.
 indent_style = tab
 
-# Tab width will use the editor default.
+# Use the editor default for the tab width.
 tab_width = unset
 
 # Set the line length to 100 characters.
@@ -38,7 +38,7 @@ indent_style = unset
 indent_size = 2
 indent_style = space
 
-# Typescript.
+# TypeScript.
 [*.ts]
 quote_type = single
 indent_brace_style = K&R
@@ -76,4 +76,4 @@ max_line_length = unset
 indent_size = 2
 indent_style = space
 
-# Project specific files.
+# Files for this project.

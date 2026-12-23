@@ -9,13 +9,13 @@ windows_kits := '%ProgramFiles(x86)%\Windows Kits\10\bin\10.0.28000.0\arm64'
 
 # Cargo tools required for all Rust projects.
 required_cargo_tools := ['cargo-clean-all', 'cargo-deny', 'cargo-update', 'just', 'tomli', 'typos-cli']
-# Note:
-# - Additional Cargo tools required by this project are defined in `.just/_main.just`.
+# Notes:
+# - `.just/_main.just` defines the additional Cargo tools of this project.
 # - In `_main.just`, add `just install_cargo_tools <tool>` in the `setup` recipe.
 
 # API token for `crates.io`.
 #
-# Note: use `cargo login` to generate.
+# Note: Run `cargo login` to create it.
 crates_io_token := trim(replace(shell('tomli query \
 	--filepath ' + env('CARGO_HOME') + '/credentials.toml \
 	registry.token \
@@ -36,27 +36,27 @@ bump_branch := 'bump-cargo'
 # Title of the PR.
 bump_title := 'Bump Cargo dependencies'
 
-# Return true if publish is true in Cargo.toml (supports workspace).
+# `true` if `publish` is `true` in `Cargo.toml` (also in a workspace).
 cargo_is_publishable := if trim(shell('tomli query --filepath Cargo.toml workspace.package.publish 2>/dev/null || tomli query --filepath Cargo.toml package.publish 2>/dev/null || echo false')) == 'true' { 'true' } else { 'false' }
 
-# Return true if package is set using `include` in Cargo.toml (supports workspace).
+# `true` if `include` sets the package files in `Cargo.toml` (also in a workspace).
 cargo_has_include := if trim(shell('tomli query --filepath Cargo.toml workspace.package.include 2>/dev/null || tomli query --filepath Cargo.toml package.include 2>/dev/null || echo false')) =~ 'Cargo' { 'true' } else { 'false' }
 
-# Rarely used variables and functions, to stop `just-lsp` from complaining
+# Use rare variables to stop `just-lsp` warnings
 [group('Cargo')]
 [private]
 _cargo_unused:
 	echo {{ llvm_path }}
 
-# Install cargo tools
+# Install Cargo tools
 [env("GITHUB_TOKEN", github_token)]
 [group('Cargo')]
 [no-exit-message]
 [script]
 install_cargo_tools *tools:
-	echo {{ title(['Install cargo tools with', BOLD + 'cargo-binstall']) }}
+	echo {{ title(['Install Cargo tools with', BOLD + 'cargo-binstall']) }}
 
-	# Install cargo-binstall first.
+	# Install `cargo-binstall` first.
 	if ! command -v cargo-binstall >/dev/null 2>&1; then
 		echo {{ BLUE }}Install {{ GREEN }}cargo-binstall{{ NORMAL }};
 		cargo install --locked cargo-binstall;
@@ -74,7 +74,7 @@ install_cargo_tools *tools:
 # List installed Cargo tools
 [group('Cargo')]
 list_cargo_tools:
-	echo {{ title('Installed cargo tools') + GREEN }}
+	echo {{ title('Installed Cargo tools') + GREEN }}
 	cargo-binstall --list
 
 	echo {{ BLUE }}
@@ -99,13 +99,15 @@ update_rust:
 	echo {{ done('') }}
 
 # Update Cargo tools
+[arg('help', long='help', flag)]
 [arg('quiet', long='quiet', flag, help='Quiet mode')]
 [arg('no_cooldown', long='no-cooldown', flag, help='No cooldown for updates')]
 [group('Cargo')]
-update_cargo_tools no_cooldown quiet:
-	echo {{ title('Update cargo tools') }}
+update_cargo_tools no_cooldown quiet help:
+	echo {{ title('Update Cargo tools') }}
 	{{ if no_cooldown { echo(warning('No cooldown period')) } }}
 	{{ if !no_cooldown { echo(dim(['Cooldown:', GREEN + BOLD + '7', GREEN + 'days'])) } }}
+	{{ if help { 'just --usage update_cargo_tools && exit 0' } }}
 
 	cargo install-update --all --git --locked \
 		{{ if !no_cooldown { '--cooldown 7d' } }} \
@@ -173,12 +175,36 @@ pr_cargo branch=bump_branch: check_command_gh
 		exit 0;
 	fi
 
-	# Crates from the `cargo update` output.
-	crates="$(echo "$output" | sed -nE \
-		-e 's/^ *Updating ([^ ]+) (v[^ ]+) -> (v[^ ]+).*/- Update `\1` \2 -> \3/p' \
-		-e 's/^ *Downgrading ([^ ]+) (v[^ ]+) -> (v[^ ]+).*/- Downgrade `\1` \2 -> \3/p' \
-		-e 's/^ *Adding ([^ ]+) (v[^ ]+).*/- Add `\1` \2/p' \
-		-e 's/^ *Removing ([^ ]+) (v[^ ]+).*/- Remove `\1` \2/p')";
+	# Crates changed in `Cargo.lock` since `HEAD`.
+	# Note: `cargo update` output is empty if the crates were already bumped.
+	crates="$({ git show HEAD:Cargo.lock 2>/dev/null | sed 's/^/-/'; sed 's/^/+/' Cargo.lock; } | awk '
+		# Keep registry and git crates only.
+		function flush() {
+			if (name != "" && source != "") {
+				if (side == "-") old[name " " version] = 1;
+				else new[name " " version] = 1;
+			}
+			name = ""; version = ""; source = "";
+		}
+		substr($0, 1, 1) != side { flush() }
+		{ side = substr($0, 1, 1); line = substr($0, 2) }
+		line ~ /^\[\[package\]\]/ { flush(); next }
+		line ~ /^name = / { split(line, a, "\""); name = a[2]; next }
+		line ~ /^version = / { split(line, a, "\""); version = a[2]; next }
+		line ~ /^source = / { source = 1; next }
+		END {
+			flush();
+			for (k in old) if (!(k in new)) { split(k, p, " "); rem[p[1]] = p[2]; nrem[p[1]]++ }
+			for (k in new) if (!(k in old)) { split(k, p, " "); add[p[1]] = p[2]; nadd[p[1]]++ }
+			for (n in rem) {
+				if (nrem[n] == 1 && nadd[n] == 1) printf "- Update `%s` v%s -> v%s\n", n, rem[n], add[n];
+				else for (k in old) if (!(k in new)) { split(k, p, " "); if (p[1] == n) printf "- Remove `%s` v%s\n", n, p[2] }
+			}
+			for (n in add) {
+				if (nrem[n] == 1 && nadd[n] == 1) continue;
+				for (k in new) if (!(k in old)) { split(k, p, " "); if (p[1] == n) printf "- Add `%s` v%s\n", n, p[2] }
+			}
+		}' | sort -k 3)";
 
 	echo {{ info('Bumped crates:') }};
 	echo "$crates" | while IFS= read -r crate; do
@@ -242,19 +268,19 @@ publish: publish_check
 
 	echo {{ done('') }}
 
-# Git pre-commit hook for Cargo
+# Run the Git pre-commit hook for Cargo
 [group('Cargo')]
 [no-exit-message]
 [private]
 precommit_cargo:
 	# Check if `Cargo.toml` and `Cargo.lock` are in sync.
 	if ! cargo metadata --frozen --format-version 1 --quiet >/dev/null 2>&1; then \
-		echo "Cargo.lock is not in sync with Cargo.toml, run 'just lock_cargo'" >&2 && exit 1; \
+		echo "Cargo.lock is not in sync with Cargo.toml: run 'just lock_cargo'" >&2 && exit 1; \
 	fi
 
-	# Check if Rust code is formatted correctly.
+	# Check if the Rust code is formatted.
 	if ! cargo fmt --all --check --quiet >/dev/null 2>&1; then \
-		echo "Rust code is incorrectly formatted, run 'just format'" >&2 && exit 1; \
+		echo "Rust code is not formatted: run 'just format'" >&2 && exit 1; \
 	fi
 
 # Return the MSRV for this repo and its crates
@@ -262,7 +288,7 @@ precommit_cargo:
 check_msrv:
 	echo {{ title(['Get the', BOLD + 'Minimum Supported Rust Version']) }}
 
-	echo {{ YELLOW }}MRSV:{{ GREEN + BOLD }} \
+	echo {{ YELLOW }}MSRV:{{ GREEN + BOLD }} \
 		`cargo metadata --frozen --format-version 1 | jq -r '\
 			[.packages[].rust_version | select(. != null)] \
 			| map(split(".") | map(tonumber)) \
@@ -319,7 +345,7 @@ check_crate_security crate=repo: check_command_curl check_command_jq
 	fi
 
 	if [ "{{ crates_io_token }}" = "" ]; then
-		echo {{ error(['Not logged in', BOLD + 'crates.io', 'registry']) }};
+		echo {{ error(['Not logged in to the', BOLD + 'crates.io', 'registry']) }};
 		echo {{ info(['Run', MAGENTA + 'cargo login']) }};
 		exit 1;
 	fi
@@ -331,12 +357,12 @@ check_crate_security crate=repo: check_command_curl check_command_jq
 
 	echo {{ done('') }}
 
-# Show the crates depending on `crate`
+# Show the crates that depend on `crate`
 [group('Cargo')]
 [no-exit-message]
 [script]
 deps crate:
-	# Note: runs once per version when `crate` has multiple versions.
+	# Note: Runs once for each version of `crate`.
 
 	tree="cargo tree --target all --all-features --workspace"
 

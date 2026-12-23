@@ -20,23 +20,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
-
 jobs:
 
   changes:
     name: Workflows
-    uses: ystorian/workflows/.github/workflows/detect-changes.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
+    uses: ystorian/workflows/.github/workflows/detect-changes.yaml@1714582ae7bc02497dcb174fe7233eaa848a8010 # v3.0.0
     permissions:
       contents: read
-    with:
-      filter: ci
 
 
   check:
     name: Workflows
     needs: changes
-    if: needs.changes.outputs.run == 'true'
-    uses: ystorian/workflows/.github/workflows/check.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
+    if: needs.changes.outputs.check == 'true'
+    uses: ystorian/workflows/.github/workflows/check.yaml@1714582ae7bc02497dcb174fe7233eaa848a8010 # v3.0.0
     permissions:
       actions: write # Required to cancel the `test` jobs on failure.
       contents: read
@@ -48,21 +45,21 @@ jobs:
   test:
     name: Workflows
     needs: changes
-    if: needs.changes.outputs.run == 'true'
-    uses: ystorian/workflows/.github/workflows/test-rust.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
+    if: needs.changes.outputs.test == 'true'
+    uses: ystorian/workflows/.github/workflows/test-rust.yaml@1714582ae7bc02497dcb174fe7233eaa848a8010 # v3.0.0
     permissions:
       contents: read
     with:
-      runners: '["ubuntu-26.04-arm", "windows-11-arm", "macos-26"]'
-      clippy_strict: true
       timeout: 5
+      clippy_strict: true
+      runners: '["ubuntu-26.04-arm", "windows-11-arm", "macos-26"]'
 
 
   cargo-cache-cleanup:
     name: Workflows
     needs: test
     if: github.ref == 'refs/heads/main'
-    uses: ystorian/workflows/.github/workflows/cargo-cache-cleanup.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
+    uses: ystorian/workflows/.github/workflows/cargo-cache-cleanup.yaml@1714582ae7bc02497dcb174fe7233eaa848a8010 # v3.0.0
     permissions:
       actions: write # Required to list and delete the cache entries.
 
@@ -72,6 +69,6 @@ jobs:
     name: Workflows
     needs: [changes, check, test]
     if: always()
-    uses: ystorian/workflows/.github/workflows/status-check.yaml@9e500840a28d6fd578b8c2fcd349d595e5e66d76 # v2.2.1
+    uses: ystorian/workflows/.github/workflows/status-check.yaml@1714582ae7bc02497dcb174fe7233eaa848a8010 # v3.0.0
     with:
       needs: ${{ toJSON(needs) }}
