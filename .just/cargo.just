@@ -115,7 +115,33 @@ update_cargo_tools no_cooldown quiet help:
 
 	just list_cargo_tools
 
+	just check_cargo_native
+
 	echo {{ done('') }}
+
+# Check if the installed Cargo tools are native
+[group('Cargo')]
+[no-exit-message]
+[script]
+check_cargo_native: check_command_jq
+	echo {{ title(['Check for', BOLD + 'native', 'Cargo tools']) }}
+
+	# `cargo-binstall` stores its targets in a separate file.
+	tools=$(jq -rn --arg arch '{{ arch() }}' \
+		--slurpfile cargo "$CARGO_HOME/.crates2.json" \
+		--slurpfile binstall "$CARGO_HOME/binstall/crates-v1.json" '
+		($binstall | map({(.name): .target}) | add // {}) as $targets
+		| $cargo[0].installs | to_entries[]
+		| (.key | split(" ")[0]) as $name
+		| (.value.target // $targets[$name] // "unknown") as $target
+		| select($target | startswith($arch + "-") or startswith("universal-") | not)
+		| "\($name) \($target)"') || exit 1
+
+	if [ -n "$tools" ]; then
+		echo {{ warning(['These Cargo tools are not native', BOLD + arch(), ':', RED + '$tools']) }}
+	else
+		echo {{ note(['All Cargo tools are native', GREEN + arch()]) }}
+	fi
 
 # Update Cargo.lock without bumping dependencies
 [group('Cargo')]
